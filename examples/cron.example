@@ -1,0 +1,6 @@
+# Example crontab entries (edit paths to match your clone location)
+# Run peer-review-bot every 15 minutes during weekdays
+*/15 8-18 * * 1-5 PEER_REVIEW_CONFIG="$HOME/.peer-review-bot/config.env" /path/to/peer-review-bot/scripts/run_bot.sh
+
+# Run the decoupled Slack relay every 10 minutes (skips cleanly outside RELAY_WORK_HOURS)
+*/10 * * * 1-5 PEER_REVIEW_CONFIG="$HOME/.peer-review-bot/config.env" /path/to/peer-review-bot/scripts/run_relay.sh

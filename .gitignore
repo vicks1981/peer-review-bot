@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Local secrets & runtime artifacts (NEVER commit)
+.env
+config.env
+*.env
+!examples/.env.example
+*.jsonl
+*.sent
+*.raw.json
+*.log
+*.log.*
+*.lock
+*.bak
+state.json
+output/
+
+# OS
+.DS_Store

@@ -1,0 +1,19 @@
+You are preparing a first-pass peer review for database change ticket {key}.
+
+Ticket Summary: {summary}
+Current Status: {status}
+Ticket URL: {url}
+
+Description:
+{description}
+
+Review the proposed SQL change for:
+1. Missing WHERE clauses, unbounded UPDATE/DELETE statements, or large IN-list limits.
+2. Pre-change dry-run SELECT queries to confirm exact affected row counts.
+3. Clean, idempotent rollback SQL to restore prior state if validation fails.
+4. Schema constraints, nullability, and lock contention risks.
+
+Return a concise review inside a single fenced ```{fence_lang}``` code block containing:
+- Commented checklist findings
+- A pre-flight dry-run verification query
+- A suggested rollback verification query
