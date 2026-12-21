@@ -31,7 +31,7 @@ jobs:
         run: python -m peer_review_bot --demo
 
       - name: Syntax-check POSIX wrapper scripts
-        run: sh -n scripts/run_bot.sh && sh -n scripts/run_relay.sh
+        run: sh -n scripts/run_bot.sh && sh -n scripts/run_relay.sh && sh -n scheduler/install.sh && sh -n scheduler/uninstall.sh
 
   secret-scan:
     name: Secret Scan (gitleaks)

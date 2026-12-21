@@ -40,7 +40,6 @@ def parse_env_line(line: str, line_no: int = 0) -> Optional[Tuple[str, str]]:
 
     if val[0] in ('"', "'"):
         quote = val[0]
-        # Walk until matching unescaped closing quote
         out_chars = []
         escaped = False
         closed = False
@@ -73,7 +72,6 @@ def parse_env_line(line: str, line_no: int = 0) -> Optional[Tuple[str, str]]:
             )
         return key, "".join(out_chars)
 
-    # Unquoted value: strip trailing inline comment preceded by whitespace
     comment_idx = val.find(" #")
     if comment_idx != -1:
         val = val[:comment_idx].rstrip()
@@ -149,7 +147,7 @@ class BotConfig:
     tracker_query: str = "assignee = currentUser() AND status = 'In Review'"
     tracker_email: str = ""
     tracker_token: str = ""
-    tracker_auth_mode: str = "bearer"  # "bearer" or "basic"
+    tracker_auth_mode: str = "bearer"  # "bearer", "basic", or "none"
     tracker_timeout_seconds: int = 30
     review_statuses: Tuple[str, ...] = ("In Review", "Peer Review")
     done_statuses: Tuple[str, ...] = ("Done", "Approved", "Closed")
@@ -185,8 +183,24 @@ class BotConfig:
     desktop_notify: bool = False
     stdout_notify: bool = True
 
-    # TLS & operational safety
+    # Operational safety, throttling & wake handling
     tls_relaxed_x509: bool = False
+    failure_quiet_minutes: int = 60
+    skip_dark_wake_check: bool = False
+    dark_wake_max_age_seconds: int = 300
+    bot_debug: bool = False
+
+    # Optional read-only database validation (disabled by default)
+    validation_enabled: bool = False
+    validation_python: str = ""
+    validation_adapter: str = ""
+    validation_dsn: str = ""
+    validation_dialect: str = "generic"
+    validation_functions_file: Optional[Path] = None
+    validation_row_cap: int = 50
+    validation_query_timeout_seconds: int = 15
+    validation_file_timeout_seconds: int = 60
+    validation_prod_only_schemas: Tuple[str, ...] = ()
 
     def validate_for_run(self) -> None:
         """Validate required settings before executing a live pass."""
@@ -208,6 +222,60 @@ class BotConfig:
             )
         if self.slack_bot_token and not self.slack_channel:
             raise ConfigError("SLACK_CHANNEL is required when SLACK_BOT_TOKEN is set.")
+        if self.validation_enabled and not self.validation_adapter:
+            raise ConfigError("VALIDATION_ADAPTER is required when VALIDATION_ENABLED=true.")
+
+
+# Canonical list of every setting key loaded by load_bot_config (checked by docs-sync tests).
+BOT_CONFIG_KEYS: Tuple[str, ...] = (
+    "BOT_DATA_DIR",
+    "TRACKER_BASE_URL",
+    "TRACKER_QUERY",
+    "TRACKER_EMAIL",
+    "TRACKER_TOKEN",
+    "TRACKER_AUTH_MODE",
+    "TRACKER_TIMEOUT_SECONDS",
+    "REVIEW_STATUSES",
+    "DONE_STATUSES",
+    "REVIEWER_MODE",
+    "REVIEWER_URL",
+    "REVIEWER_TOKEN",
+    "REVIEWER_MODEL",
+    "REVIEWER_TIMEOUT_SECONDS",
+    "REVIEWER_PROMPT_FILE",
+    "REVIEWER_PROMPT_TEMPLATE",
+    "ARTIFACT_FENCE_LANG",
+    "ARTIFACT_EXTENSION",
+    "OUTPUT_DIR",
+    "STATE_FILE",
+    "LOCK_FILE",
+    "LOG_FILE",
+    "LOG_MAX_BYTES",
+    "LOG_BACKUP_COUNT",
+    "SLACK_BOT_TOKEN",
+    "SLACK_CHANNEL",
+    "SLACK_API_BASE_URL",
+    "OUTBOX_ENABLED",
+    "OUTBOX_FILE",
+    "OUTBOX_MAX_LINES",
+    "DESKTOP_NOTIFY",
+    "STDOUT_NOTIFY",
+    "TLS_RELAXED_X509",
+    "FAILURE_QUIET_MINUTES",
+    "SKIP_DARK_WAKE_CHECK",
+    "DARK_WAKE_MAX_AGE_SECONDS",
+    "BOT_DEBUG",
+    "VALIDATION_ENABLED",
+    "VALIDATION_PYTHON",
+    "VALIDATION_ADAPTER",
+    "VALIDATION_DSN",
+    "VALIDATION_DIALECT",
+    "VALIDATION_FUNCTIONS_FILE",
+    "VALIDATION_ROW_CAP",
+    "VALIDATION_QUERY_TIMEOUT_SECONDS",
+    "VALIDATION_FILE_TIMEOUT_SECONDS",
+    "VALIDATION_PROD_ONLY_SCHEMAS",
+)
 
 
 def load_bot_config(
@@ -231,8 +299,9 @@ def load_bot_config(
         raw = merged.get(key, "").strip()
         return Path(raw).expanduser() if raw else default_path
 
-    prompt_file_raw = merged.get("REVIEWER_PROMPT_FILE", "").strip()
-    prompt_file = Path(prompt_file_raw).expanduser() if prompt_file_raw else None
+    def _opt_path(key: str) -> Optional[Path]:
+        raw = merged.get(key, "").strip()
+        return Path(raw).expanduser() if raw else None
 
     ext = merged.get("ARTIFACT_EXTENSION", ".sql").strip() or ".sql"
     if not ext.startswith("."):
@@ -255,7 +324,7 @@ def load_bot_config(
         reviewer_token=merged.get("REVIEWER_TOKEN", "").strip(),
         reviewer_model=merged.get("REVIEWER_MODEL", "default").strip() or "default",
         reviewer_timeout_seconds=_parse_int(merged.get("REVIEWER_TIMEOUT_SECONDS"), 120, 1),
-        prompt_file=prompt_file,
+        prompt_file=_opt_path("REVIEWER_PROMPT_FILE"),
         prompt_template=merged.get("REVIEWER_PROMPT_TEMPLATE", ""),
         artifact_fence_lang=merged.get("ARTIFACT_FENCE_LANG", "sql").strip(),
         artifact_extension=ext,
@@ -274,4 +343,22 @@ def load_bot_config(
         desktop_notify=_parse_bool(merged.get("DESKTOP_NOTIFY"), default=False),
         stdout_notify=_parse_bool(merged.get("STDOUT_NOTIFY"), default=True),
         tls_relaxed_x509=_parse_bool(merged.get("TLS_RELAXED_X509"), default=False),
+        failure_quiet_minutes=_parse_int(merged.get("FAILURE_QUIET_MINUTES"), 60, 0),
+        skip_dark_wake_check=_parse_bool(merged.get("SKIP_DARK_WAKE_CHECK"), default=False),
+        dark_wake_max_age_seconds=_parse_int(merged.get("DARK_WAKE_MAX_AGE_SECONDS"), 300, 10),
+        bot_debug=_parse_bool(merged.get("BOT_DEBUG"), default=False),
+        validation_enabled=_parse_bool(merged.get("VALIDATION_ENABLED"), default=False),
+        validation_python=merged.get("VALIDATION_PYTHON", "").strip(),
+        validation_adapter=merged.get("VALIDATION_ADAPTER", "").strip(),
+        validation_dsn=merged.get("VALIDATION_DSN", "").strip(),
+        validation_dialect=merged.get("VALIDATION_DIALECT", "generic").strip().lower() or "generic",
+        validation_functions_file=_opt_path("VALIDATION_FUNCTIONS_FILE"),
+        validation_row_cap=_parse_int(merged.get("VALIDATION_ROW_CAP"), 50, 1),
+        validation_query_timeout_seconds=_parse_int(
+            merged.get("VALIDATION_QUERY_TIMEOUT_SECONDS"), 15, 1
+        ),
+        validation_file_timeout_seconds=_parse_int(
+            merged.get("VALIDATION_FILE_TIMEOUT_SECONDS"), 60, 1
+        ),
+        validation_prod_only_schemas=_parse_csv(merged.get("VALIDATION_PROD_ONLY_SCHEMAS"), ()),
     )

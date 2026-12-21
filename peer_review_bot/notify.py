@@ -20,13 +20,23 @@ class OutboxError(RuntimeError):
     """Raised when the JSONL outbox cannot accept another line."""
 
 
-def format_review_message(item: IssueItem, artifact_path: Path) -> str:
-    """Format a concise Slack mrkdwn notification for a completed first-pass review."""
+def format_review_message(
+    item: IssueItem,
+    artifact_path: Path,
+    validation_summary: str = "",
+) -> str:
+    """Format a concise Slack mrkdwn notification for a completed first-pass review.
+
+    Messages carry summaries only—validation query result rows are never included.
+    """
     link = f"<{item.url}|{item.key}>" if item.url else f"*{item.key}*"
-    return (
-        f":memo: First-pass peer review ready for {link}: *{item.summary}*\n"
-        f"Saved artifact: `{artifact_path.name}`"
-    )
+    lines = [
+        f":memo: First-pass peer review ready for {link}: *{item.summary}*",
+        f"Saved artifact: `{artifact_path.name}`",
+    ]
+    if validation_summary:
+        lines.append(f"Validation: {validation_summary}")
+    return "\n".join(lines)
 
 
 def append_outbox_line(outbox_file: Path, text: str, max_lines: int = 500) -> int:
@@ -89,12 +99,22 @@ def send_desktop_notification(title: str, message: str, platform_name: Optional[
         safe_title = title.replace("\\", "\\\\").replace('"', '\\"')
         safe_msg = message.replace("\\", "\\\\").replace('"', '\\"')
         script = f'display notification "{safe_msg}" with title "{safe_title}"'
-        res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True)
+        res = subprocess.run(
+            ["osascript", "-e", script],
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
         return res.returncode == 0
     if plat.startswith("linux"):
         if not shutil.which("notify-send"):
             return False
-        res = subprocess.run(["notify-send", title, message], capture_output=True, text=True)
+        res = subprocess.run(
+            ["notify-send", title, message],
+            capture_output=True,
+            text=True,
+            errors="replace",
+        )
         return res.returncode == 0
     return False
 

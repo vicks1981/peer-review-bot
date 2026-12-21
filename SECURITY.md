@@ -18,8 +18,19 @@ Be aware of what the bot writes locally so you can protect or prune your data di
 
 - `<OUTPUT_DIR>/<KEY><ext>` — Extracted review artifact (for example SQL checks or config review notes).
 - `<OUTPUT_DIR>/<KEY>.raw.json` — Raw response returned by your reviewer backend. **May contain excerpts of ticket descriptions or internal schema names.**
-- `<OUTPUT_DIR>/Processed/` — Collision-safe archived copies of completed items.
-- `outbox.jsonl` and `outbox.jsonl.sent` — Queued and delivered notification lines (issue keys, summaries, and links).
+- `<OUTPUT_DIR>/<KEY>_results.md` (`chmod 600`) — Read-only SQL validation scorecard and capped query rows (only when `VALIDATION_ENABLED=true`). **May contain non-production query results; never sent in notifications.**
+- `<OUTPUT_DIR>/Processed/` and `<OUTPUT_DIR>/Previous/` — Collision-safe archived copies of completed or re-reviewed items.
+- `outbox.jsonl` and `outbox.jsonl.sent` — Queued and delivered summary notification lines (issue keys, summaries, scorecard counts, and links; never query rows).
+
+## Read-Only Database Validation Layers
+
+When `VALIDATION_ENABLED=true`, read-only guarantees are enforced in five independent layers:
+
+1. Pure SQL tokenizer & allowlist guard (`peer_review_bot/validation/guard.py`) permitting only a single plain `SELECT`/`WITH` with side-effect-free built-in functions and no placeholders.
+2. Runner re-checks every statement with the guard immediately before execution.
+3. Read-only transaction statement executes first; failure aborts before the query runs.
+4. Every connection ends in `conn.rollback()`; `commit()` is never called (verified by AST tests).
+5. Target is fixed to the module constant `FIXED_NONPROD_TARGET` (never overridable via CLI or config).
 
 All runtime artifacts, logs, state files, and `.env` files are excluded via `.gitignore`. Never commit them to a repository.
 

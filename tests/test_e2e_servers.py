@@ -155,6 +155,7 @@ class LocalhostEndToEndTests(unittest.TestCase):
                 outbox_enabled=True,
                 outbox_file=root / "outbox.jsonl",
                 stdout_notify=False,
+                skip_dark_wake_check=True,
             )
 
             tracker = RestIssueTracker(bot_cfg)
@@ -216,6 +217,7 @@ class LocalhostEndToEndTests(unittest.TestCase):
                 outbox_enabled=True,
                 outbox_file=root / "outbox.jsonl",
                 stdout_notify=False,
+                skip_dark_wake_check=True,
             )
 
             s = run_pass(

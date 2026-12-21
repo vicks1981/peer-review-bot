@@ -68,6 +68,7 @@ class BotSafeguardsTests(unittest.TestCase):
             outbox_enabled=True,
             outbox_file=root / "outbox.jsonl",
             stdout_notify=False,
+            skip_dark_wake_check=True,
         )
 
     def test_failed_notification_does_not_repeat_review_and_retries_next_pass(self) -> None:
